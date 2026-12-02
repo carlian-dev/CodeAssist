@@ -30,9 +30,9 @@ function pythonString(value) {
   return String(value)
 }
 
-function sqlString(value) {
-  if (value === null || value === undefined) return 'NULL'
-  if (typeof value === 'boolean') return value ? 'true' : 'false'
+function phpString(value) {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'boolean') return value ? '1' : ''
   if (typeof value === 'string') return value
   return String(value)
 }
@@ -113,7 +113,7 @@ function stripPythonComment(line) {
   return line
 }
 
-function stripCLikeComments(source) {
+function stripCLikeComments(source, hashComments = false) {
   let result = ''
   let quote = null
   for (let index = 0; index < source.length; index++) {
@@ -138,38 +138,7 @@ function stripCLikeComments(source) {
       result += '\n'
       continue
     }
-    if (char === '/' && source[index + 1] === '*') {
-      index += 2
-      while (index < source.length && !(source[index] === '*' && source[index + 1] === '/')) index++
-      index++
-      continue
-    }
-    result += char
-  }
-  return result
-}
-
-function stripSqlComments(source) {
-  let result = ''
-  let quote = null
-  for (let index = 0; index < source.length; index++) {
-    const char = source[index]
-    if (quote) {
-      result += char
-      if (char === "'" && source[index + 1] === "'") {
-        result += "'"
-        index++
-      } else if (char === "'") {
-        quote = null
-      }
-      continue
-    }
-    if (char === "'") {
-      quote = char
-      result += char
-      continue
-    }
-    if (char === '-' && source[index + 1] === '-') {
+    if (hashComments && char === '#') {
       while (index < source.length && source[index] !== '\n') index++
       result += '\n'
       continue
@@ -237,32 +206,6 @@ function findMatching(source, openIndex) {
     else if (char === close) {
       depth--
       if (depth === 0) return index
-    }
-  }
-  return -1
-}
-
-function findTopLevelKeyword(source, keyword) {
-  let depth = 0
-  let quote = null
-  for (let index = 0; index < source.length; index++) {
-    const char = source[index]
-    if (quote) {
-      if (char === '\\') index++
-      else if (char === quote) quote = null
-      continue
-    }
-    if (char === '"' || char === "'") {
-      quote = char
-      continue
-    }
-    if ('([{'.includes(char)) depth++
-    else if (')]}'.includes(char)) depth--
-    else if (depth === 0 && /[A-Za-z]/.test(char)) {
-      const slice = source.slice(index, index + keyword.length)
-      const before = source[index - 1] || ''
-      const after = source[index + keyword.length] || ''
-      if (slice.toUpperCase() === keyword && !/\w/.test(before) && !/\w/.test(after)) return index
     }
   }
   return -1
@@ -830,18 +773,50 @@ function runJava(code) {
   return runtime.stdout
 }
 
-function formatPrintf(args, scope, runtime, line) {
+function formatPrintf(args, scope, runtime, line, { defaultDecimals = 0, evaluate = evaluateExpression } = {}) {
   if (!args.length) return ''
-  const format = String(evaluateExpression(args[0], scope, runtime, line))
+  const format = String(evaluate(args[0], scope, runtime, line))
   let index = 1
-  return format.replace(/%([0-9]*\.?[0-9]*)?([sdfn])/g, (whole, width, type) => {
+  const nextValue = () => evaluate(args[index++] || '0', scope, runtime, line)
+  return format.replace(/%(%|([0-9]*\.?[0-9]*)?(?:hh|h|ll|l|L|z|j|t)?([diouxXeEfFgGcsn]))/g, (whole, spec, width, type) => {
+    if (spec === '%') return '%'
     if (type === 'n') return '\n'
-    if (type === 's') return displayString(evaluateExpression(args[index++] || '""', scope, runtime, line))
-    const value = ensureNumber(evaluateExpression(args[index++] || '0', scope, runtime, line), {
-      error: (message) => new PreviewError(message, line),
-    })
-    const decimals = width && width.includes('.') ? Number(width.split('.')[1]) : 0
-    return type === 'd' ? String(Math.trunc(value)) : value.toFixed(decimals)
+    if (type === 's') return displayString(evaluate(args[index++] || '""', scope, runtime, line))
+    if (type === 'c') {
+      const value = nextValue()
+      return typeof value === 'string'
+        ? value.charAt(0)
+        : String.fromCharCode(Math.trunc(ensureNumber(value, { error: (message) => new PreviewError(message, line) })))
+    }
+    const value = ensureNumber(nextValue(), { error: (message) => new PreviewError(message, line) })
+    const decimals = width && width.includes('.') ? Number(width.split('.')[1]) : defaultDecimals
+    switch (type) {
+      case 'd':
+      case 'i':
+      case 'u':
+        return String(Math.trunc(value))
+      case 'x':
+        return Math.trunc(value).toString(16)
+      case 'X':
+        return Math.trunc(value).toString(16).toUpperCase()
+      case 'o':
+        return Math.trunc(value).toString(8)
+      case 'e':
+      case 'E': {
+        const text = value.toExponential(decimals)
+        return type === 'E' ? text.toUpperCase() : text
+      }
+      case 'f':
+      case 'F':
+        return value.toFixed(decimals)
+      case 'g':
+      case 'G': {
+        const text = String(value)
+        return type === 'G' ? text.toUpperCase() : text
+      }
+      default:
+        return whole
+    }
   })
 }
 
@@ -892,59 +867,269 @@ function runCpp(code) {
   return runtime.stdout
 }
 
-function evaluateSqlValue(source, runtime, line) {
-  const text = source.trim()
-  if (!text) throw new PreviewError('The SELECT list contains an empty expression.', line)
-  if (text.startsWith("'") && text.endsWith("'")) return text.slice(1, -1).replace(/''/g, "'")
-  if (/^null$/i.test(text)) return null
-  if (/^true$/i.test(text)) return true
-  if (/^false$/i.test(text)) return false
-  return evaluateExpression(text, Object.create(null), runtime, line)
-}
-
-function renderTable(columns, values) {
-  const widths = columns.map((column, index) =>
-    Math.max(column.length, sqlString(values[index]).length),
-  )
-  const header = columns.map((column, index) => column.padEnd(widths[index])).join(' | ')
-  const divider = widths.map((width) => '-'.repeat(width)).join('-+-')
-  const row = values.map((value, index) => sqlString(value).padEnd(widths[index])).join(' | ')
-  return `${header}\n${divider}\n${row}`
-    .split('\n')
-    .map((line) => line.replace(/\s+$/, ''))
-    .join('\n')
-}
-
-function runSql(code) {
-  const source = stripSqlComments(code)
-  const runtime = createRuntime()
-  const statements = splitTopLevel(source, ';')
-    .map((statement) => statement.trim())
-    .filter(Boolean)
-  if (!statements.length) return ''
-  const tables = []
-  for (const statement of statements) {
-    const line = lineAt(source, source.indexOf(statement))
-    if (!/^select\b/i.test(statement)) {
-      throw new PreviewError('Only SELECT statements can be previewed here.', line)
+function interpolatePhpString(raw, scope, line) {
+  let result = ''
+  for (let index = 0; index < raw.length; index++) {
+    const char = raw[index]
+    if (char === '\\') {
+      const next = raw[index + 1]
+      const length = 'xu'.includes(next) ? (next === 'x' ? 3 : 5) : 1
+      result += decodeEscape(raw.slice(index + 1, index + 1 + length))
+      index += length
+      continue
     }
-    const select = statement.replace(/^select\s+/i, '')
-    if (findTopLevelKeyword(select, 'FROM') !== -1) {
-      throw new PreviewError('This preview can only run SELECT statements without a FROM clause.', line)
+    if (char === '{' && raw[index + 1] === '$') {
+      const end = raw.indexOf('}', index + 2)
+      if (end === -1) throw new PreviewError('Unclosed "{" in the string.', line)
+      const name = raw.slice(index + 2, end).trim()
+      if (!(name in scope)) throw new PreviewError(`name '${name}' is not defined.`, line)
+      result += phpString(scope[name])
+      index = end
+      continue
     }
-    const items = splitTopLevel(select, ',').map((item) => item.trim())
-    const columns = []
-    const values = []
-    for (const item of items) {
-      const alias = item.match(/^(.*?)\s+as\s+("?[\w]+"?)$/i)
-      const expression = alias ? alias[1].trim() : item
-      const name = alias ? alias[2].replace(/"/g, '') : '?column?'
-      columns.push(name)
-      values.push(evaluateSqlValue(expression, runtime, line))
+    if (char === '$') {
+      let name
+      let end
+      if (raw[index + 1] === '{') {
+        end = raw.indexOf('}', index + 2)
+        if (end === -1) throw new PreviewError('Unclosed "{" in the string.', line)
+        name = raw.slice(index + 2, end).trim()
+      } else {
+        const match = raw.slice(index + 1).match(/^([A-Za-z_]\w*)/)
+        if (!match) {
+          result += '$'
+          continue
+        }
+        name = match[1]
+        end = index + name.length
+      }
+      if (!(name in scope)) throw new PreviewError(`name '${name}' is not defined.`, line)
+      result += phpString(scope[name])
+      index = end
+      continue
     }
-    tables.push(renderTable(columns, values))
+    result += char
   }
-  return tables.join('\n\n')
+  return result
+}
+
+function interpolatePhpStrings(source, scope, line) {
+  let result = ''
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index]
+    if (char === "'") {
+      const start = index
+      index++
+      while (index < source.length) {
+        if (source[index] === '\\') index += 2
+        else if (source[index] === "'") break
+        else index++
+      }
+      result += source.slice(start, index + 1)
+      continue
+    }
+    if (char !== '"') {
+      result += char
+      continue
+    }
+    const start = index + 1
+    let end = start
+    while (end < source.length) {
+      if (source[end] === '\\') end += 2
+      else if (source[end] === '"') break
+      else end++
+    }
+    if (end >= source.length) throw new PreviewError('Unterminated string.', line)
+    result += JSON.stringify(interpolatePhpString(source.slice(start, end), scope, line))
+    index = end
+  }
+  return result
+}
+
+function normalizePhpVariables(source) {
+  let result = ''
+  let quote = null
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index]
+    if (quote) {
+      result += char
+      if (char === '\\') {
+        index++
+        result += source[index] || ''
+      } else if (char === quote) {
+        quote = null
+      }
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+      result += char
+      continue
+    }
+    if (char === '$') {
+      const match = source.slice(index + 1).match(/^([A-Za-z_]\w*)/)
+      if (match) {
+        result += match[1]
+        index += match[1].length
+        continue
+      }
+    }
+    result += char
+  }
+  return result
+}
+
+function convertPhpConcatenation(source) {
+  let result = ''
+  let quote = null
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index]
+    if (quote) {
+      result += char
+      if (char === '\\') {
+        index++
+        result += source[index] || ''
+      } else if (char === quote) {
+        quote = null
+      }
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+      result += char
+      continue
+    }
+    if (char === '.' && source[index - 1] !== '.' && source[index + 1] !== '.') {
+      const before = source[index - 1] || ''
+      const after = source[index + 1] || ''
+      if (!(/\d/.test(before) && /\d/.test(after))) {
+        result += '+'
+        continue
+      }
+    }
+    result += char
+  }
+  return result
+}
+
+function evaluatePhpExpression(source, scope, runtime, line) {
+  const interpolated = interpolatePhpStrings(source, scope, line)
+  const normalized = normalizePhpVariables(interpolated)
+  return evaluateExpression(convertPhpConcatenation(normalized), scope, runtime, line)
+}
+
+function findTopLevelSemicolon(source, start) {
+  let depth = 0
+  let quote = null
+  for (let index = start; index < source.length; index++) {
+    const char = source[index]
+    if (quote) {
+      if (char === '\\') index++
+      else if (char === quote) quote = null
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+      continue
+    }
+    if ('([{'.includes(char)) depth++
+    else if (')]}'.includes(char)) depth--
+    else if (char === ';' && depth === 0) return index
+  }
+  return -1
+}
+
+function runPhp(code) {
+  const source = stripCLikeComments(code, true).replace(/<\?php\b/gi, '').replace(/\?>/g, '')
+  const runtime = createRuntime()
+  const scope = Object.create(null)
+
+  const assignments = /\$([A-Za-z_]\w*)\s*(\.?=)(?!=)\s*([^;]+);/g
+  for (const match of source.matchAll(assignments)) {
+    const line = lineAt(source, match.index)
+    try {
+      const value = evaluatePhpExpression(match[3], scope, runtime, line)
+      scope[match[1]] = match[2] === '.=' ? phpString(scope[match[1]]) + phpString(value) : value
+    } catch {
+      // Leave the name unset; a later output statement will report a useful error.
+    }
+  }
+
+  const pattern = /\b(echo|print|printf)\b/g
+  let match = pattern.exec(source)
+  while (match) {
+    const line = lineAt(source, match.index)
+    let start = match.index + match[0].length
+    if (match[1] === 'printf') {
+      while (start < source.length && /\s/.test(source[start])) start++
+      if (source[start] !== '(') throw new PreviewError('printf needs a "(" after it.', line)
+      const close = findMatching(source, start)
+      if (close === -1) throw new PreviewError('Missing a closing ")" in printf.', line)
+      const args = splitTopLevel(source.slice(start + 1, close), ',').map((part) => part.trim())
+      runtime.stdout += formatPrintf(args, scope, runtime, line, {
+        defaultDecimals: 6,
+        evaluate: (expression) => evaluatePhpExpression(expression, scope, runtime, line),
+      })
+      pattern.lastIndex = close + 1
+      match = pattern.exec(source)
+      continue
+    }
+    const semicolon = findTopLevelSemicolon(source, start)
+    const stop = semicolon === -1 ? source.length : semicolon
+    let content = source.slice(start, stop).trim()
+    if (content.startsWith('(')) {
+      const close = findMatching(content, 0)
+      if (close === content.length - 1) content = content.slice(1, -1).trim()
+    }
+    if (match[1] === 'echo') {
+      for (const part of splitTopLevel(content, ',')) {
+        runtime.stdout += phpString(evaluatePhpExpression(part.trim(), scope, runtime, line))
+      }
+    } else {
+      runtime.stdout += phpString(evaluatePhpExpression(content, scope, runtime, line))
+    }
+    pattern.lastIndex = semicolon === -1 ? source.length : semicolon + 1
+    match = pattern.exec(source)
+  }
+  return runtime.stdout
+}
+
+function runC(code) {
+  const source = stripCLikeComments(code)
+  const runtime = createRuntime()
+  const scope = Object.create(null)
+  evaluateAssignments(
+    source,
+    ['auto', 'int', 'double', 'float', 'long', 'short', 'char', 'bool', 'size_t', 'unsigned', 'signed'],
+    scope,
+    runtime,
+  )
+
+  const pattern = /\b(printf|puts|putchar)\s*\(/g
+  let match = pattern.exec(source)
+  while (match) {
+    const open = match.index + match[0].length - 1
+    const close = findMatching(source, open)
+    const line = lineAt(source, match.index)
+    if (close === -1) throw new PreviewError('Missing a closing ")" in the output call.', line)
+    const args = splitTopLevel(source.slice(open + 1, close), ',').map((part) => part.trim())
+    if (match[1] === 'printf') {
+      runtime.stdout += formatPrintf(args, scope, runtime, line, { defaultDecimals: 6 })
+    } else if (match[1] === 'puts') {
+      runtime.stdout += displayString(args[0] ? evaluateExpression(args[0], scope, runtime, line) : '') + '\n'
+    } else {
+      const value = args[0] ? evaluateExpression(args[0], scope, runtime, line) : 0
+      runtime.stdout +=
+        typeof value === 'string'
+          ? value.charAt(0)
+          : String.fromCharCode(
+              Math.trunc(ensureNumber(value, { error: (message) => new PreviewError(message, line) })),
+            )
+    }
+    pattern.lastIndex = close + 1
+    match = pattern.exec(source)
+  }
+  return runtime.stdout
 }
 
 function runJavaScript(code) {
@@ -997,7 +1182,8 @@ export async function runPlayground({ languageId, code }) {
     python: runPython,
     java: runJava,
     cpp: runCpp,
-    sql: runSql,
+    php: runPhp,
+    c: runC,
   }
   const runner = runners[languageId]
   if (!runner) {

@@ -60,7 +60,7 @@ export default function App() {
           <Route path="/student" element={<StudentDashboard />} />
           <Route path="/student/section/:sectionId" element={<StudentSection />} />
           <Route path="/student/activity/:activityId" element={<StudentActivity />} />
-          <Route path="/student/materials" element={<LearningMaterials />} />
+          <Route path="/student/section/:sectionId/materials" element={<LearningMaterials />} />
         </Route>
 
         <Route

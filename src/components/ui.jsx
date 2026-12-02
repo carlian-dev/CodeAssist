@@ -1,4 +1,5 @@
 import Blink from './Blink'
+import { Icon } from './icons'
 
 export { Blink }
 
@@ -187,6 +188,50 @@ export function Select({ className = '', children, ...props }) {
     <select className={cx(fieldBase, 'cursor-pointer appearance-none pr-9', className)} {...props}>
       {children}
     </select>
+  )
+}
+
+export function FilePicker({ id, file, onChange, accept, disabled = false }) {
+  return (
+    <div>
+      <input
+        id={id}
+        type="file"
+        accept={accept}
+        disabled={disabled}
+        className="sr-only"
+        onChange={(e) => {
+          onChange(e.target.files?.[0] || null)
+          e.target.value = ''
+        }}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <label
+          htmlFor={id}
+          className={cx(
+            'inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700',
+            disabled && 'pointer-events-none opacity-60',
+          )}
+        >
+          <Icon name="upload" className="h-4 w-4" />
+          {file ? 'Replace file' : 'Attach file'}
+        </label>
+        {file && (
+          <span className="flex min-w-0 items-center gap-1 rounded-lg bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-700">
+            <Icon name="file" className="h-3.5 w-3.5 shrink-0" />
+            <span className="max-w-[190px] truncate">{file.name}</span>
+            <button
+              type="button"
+              onClick={() => onChange(null)}
+              title="Remove file"
+              className="rounded p-0.5 text-indigo-400 transition hover:bg-white hover:text-rose-600"
+            >
+              <Icon name="x" className="h-3 w-3" />
+            </button>
+          </span>
+        )}
+      </div>
+    </div>
   )
 }
 

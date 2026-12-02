@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
-import { Badge, Button, cx } from '../components/ui'
+import { Badge, Blink, Button, Card, cx } from '../components/ui'
 import { Icon } from '../components/icons'
+import { analyzeCodeError } from '../lib/blink'
 import { runPlayground } from '../lib/playground'
 
 const LANGUAGES = [
@@ -53,11 +54,27 @@ int main() {
 `,
   },
   {
-    id: 'sql',
-    label: 'SQL',
-    file: 'playground.sql',
-    starter: `-- Free space — write anything you like
-SELECT 'Hello, world!' AS greeting;
+    id: 'php',
+    label: 'PHP',
+    file: 'playground.php',
+    starter: `<?php
+// Free space — write anything you like
+$name = "world";
+echo "Hello, $name!\\n";
+`,
+  },
+  {
+    id: 'c',
+    label: 'C',
+    file: 'playground.c',
+    starter: `// Free space — write anything you like
+#include <stdio.h>
+
+int main() {
+  int year = 2026;
+  printf("Hello, C %d!\\n", year);
+  return 0;
+}
 `,
   },
 ]
@@ -80,6 +97,8 @@ export default function Playground() {
   const [drafts, setDrafts] = useState(starterDrafts)
   const [result, setResult] = useState(null)
   const [isRunning, setIsRunning] = useState(false)
+  const [errorAnalysis, setErrorAnalysis] = useState(null)
+  const [analyzingError, setAnalyzingError] = useState(false)
   const runId = useRef(0)
 
   const language = LANGUAGES.find((item) => item.id === languageId) || LANGUAGES[0]
@@ -100,7 +119,17 @@ export default function Playground() {
     runId.current += 1
     setIsRunning(false)
     setResult(null)
+    setErrorAnalysis(null)
+    setAnalyzingError(false)
     setLanguageId(id)
+  }
+
+  const clearResult = () => {
+    runId.current += 1
+    setIsRunning(false)
+    setResult(null)
+    setErrorAnalysis(null)
+    setAnalyzingError(false)
   }
 
   const runCode = async () => {
@@ -108,6 +137,8 @@ export default function Playground() {
     const id = ++runId.current
     const snapshot = { code }
     setIsRunning(true)
+    setErrorAnalysis(null)
+    setAnalyzingError(false)
     let next
     try {
       next = await runPlayground({ languageId: language.id, code })
@@ -122,6 +153,14 @@ export default function Playground() {
     if (id !== runId.current) return
     setIsRunning(false)
     setResult({ ...next, ...snapshot })
+
+    if (next.status === 'error' && code.trim()) {
+      setAnalyzingError(true)
+      const analysis = await analyzeCodeError({ language: language.label, code, error: next.output })
+      if (id !== runId.current) return
+      setErrorAnalysis(analysis)
+      setAnalyzingError(false)
+    }
   }
 
   const handleKeyDown = (event) => {
@@ -251,7 +290,7 @@ export default function Playground() {
               {result && (
                 <button
                   type="button"
-                  onClick={() => setResult(null)}
+                  onClick={clearResult}
                   className="font-semibold text-slate-400 underline-offset-2 transition hover:text-slate-200 hover:underline"
                 >
                   Clear
@@ -283,9 +322,54 @@ export default function Playground() {
         </div>
       </div>
 
+      {result?.status === 'error' && (analyzingError || errorAnalysis) && (
+        <Card className="overflow-hidden border-rose-200" aria-live="polite">
+          <div className="flex items-center gap-2.5 border-b border-rose-100 bg-gradient-to-r from-rose-50 to-indigo-50 px-4 py-3">
+            <span className="grid h-8 w-8 place-items-center rounded-xl bg-slate-900 shadow-sm">
+              <Blink
+                variant="face"
+                mood={analyzingError ? 'thinking' : 'oops'}
+                size={24}
+                animated={analyzingError}
+              />
+            </span>
+            <div className="flex-1">
+              <p className="text-sm font-bold text-slate-800">BLINK error analysis</p>
+              <p className="text-[11px] text-slate-500">What went wrong and how to fix it</p>
+            </div>
+            <Badge tone="rose">{language.label}</Badge>
+          </div>
+          {analyzingError ? (
+            <div className="flex items-center gap-2 px-4 py-4 text-sm text-slate-500">
+              <span>BLINK is reading the error</span>
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-indigo-500 [animation-delay:-0.3s]" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-indigo-500 [animation-delay:-0.15s]" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-indigo-500" />
+            </div>
+          ) : (
+            <div className="p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-bold text-slate-800">{errorAnalysis.title}</p>
+                {errorAnalysis.line && <Badge tone="rose">Line {errorAnalysis.line}</Badge>}
+              </div>
+              {errorAnalysis.snippet && (
+                <pre className="mt-2 overflow-x-auto rounded-xl bg-slate-900 px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-200">
+                  {errorAnalysis.snippet}
+                </pre>
+              )}
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">{errorAnalysis.explanation}</p>
+              <p className="mt-2 rounded-xl bg-indigo-50 px-3 py-2 text-sm leading-relaxed text-indigo-900">
+                <span className="font-semibold">How to fix: </span>
+                {errorAnalysis.fix}
+              </p>
+            </div>
+          )}
+        </Card>
+      )}
+
       <p className="text-xs leading-relaxed text-slate-400">
         Each language keeps its own draft while you are on this page. JavaScript runs in a sandboxed worker;
-        Python, Java, C++, and SQL show a local preview of their output. Press Ctrl+Enter to run.
+        Python, Java, C++, PHP, and C show a local preview of their output. Press Ctrl+Enter to run.
       </p>
     </div>
   )

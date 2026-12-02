@@ -185,6 +185,19 @@ const PATHS = {
     </>
   ),
   filter: <path d="M4 5h16l-6.5 7.5V20l-3-1.5v-6L4 5Z" />,
+  upload: (
+    <>
+      <path d="M12 16V4" />
+      <path d="m7 9 5-5 5 5" />
+      <path d="M5 20h14" />
+    </>
+  ),
+  file: (
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
+      <path d="M14 3v5h5" />
+    </>
+  ),
 }
 
 export function Icon({ name, className = 'h-5 w-5', strokeWidth = 1.8 }) {

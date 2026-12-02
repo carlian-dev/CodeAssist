@@ -1,14 +1,30 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { createSeed } from '../data/seed'
+import { createSeed, mergeSeedData } from '../data/seed'
 
-const DB_KEY = 'codeassist:db:v6'
+const DB_VERSION = 8
+const DB_KEY = 'codeassist:db:v8'
+const LEGACY_DB_KEY = 'codeassist:db:v7'
 
 function loadDb() {
   try {
     const raw = localStorage.getItem(DB_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
-      if (parsed && parsed.version === 6) return parsed
+      if (parsed && parsed.version === DB_VERSION) return parsed
+    }
+
+    const legacyRaw = localStorage.getItem(LEGACY_DB_KEY)
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw)
+      if (parsed && parsed.version === DB_VERSION - 1) {
+        const migrated = mergeSeedData(parsed, createSeed())
+        try {
+          localStorage.setItem(DB_KEY, JSON.stringify(migrated))
+        } catch {
+          // ignore storage failures
+        }
+        return migrated
+      }
     }
   } catch {
     // fall through to a fresh seed
@@ -232,6 +248,30 @@ export function StoreProvider({ children }) {
       }))
     }
 
+    const createLesson = ({ sectionId, language, lesson }) => {
+      const created = {
+        ...lesson,
+        id: makeId('les'),
+        sectionId,
+        language,
+        createdBy: 'ins-1',
+        createdAt: new Date().toISOString(),
+      }
+      setDb((prev) => ({
+        ...prev,
+        customLessons: [created, ...prev.customLessons],
+      }))
+      return created
+    }
+
+    const deleteLesson = (id) => {
+      setDb((prev) => ({
+        ...prev,
+        customLessons: prev.customLessons.filter((lesson) => lesson.id !== id),
+        lessonCustomizations: prev.lessonCustomizations.filter((c) => c.lessonId !== id),
+      }))
+    }
+
     const resetDemo = () => {
       const seeded = createSeed()
       setDb(seeded)
@@ -254,6 +294,8 @@ export function StoreProvider({ children }) {
       setMaterialsPublished,
       saveLessonCustomization,
       clearLessonCustomization,
+      createLesson,
+      deleteLesson,
       resetDemo,
     }
   }, [db])

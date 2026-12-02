@@ -4,7 +4,7 @@ import { useAuth } from '../../store/auth'
 import { useStore } from '../../store/store'
 import { sectionById, subjectById, submissionFor } from '../../lib/selectors'
 import { dueLabel, formatDateTime, isOverdue, timeAgo } from '../../lib/format'
-import { studentBlinkReply } from '../../lib/blink'
+import { explainTestResults, studentBlinkReply } from '../../lib/blink'
 import { Badge, Blink, Button, Card, EmptyState, cx } from '../../components/ui'
 import { Icon } from '../../components/icons'
 
@@ -86,6 +86,8 @@ export default function StudentActivity() {
   const canUseBlink = unlocked && activity.allowBlink
   const overdue = !submission && isOverdue(activity.dueDate)
   const lineCount = code.split('\n').length
+  const testResults = submission ? explainTestResults(activity, submission.code) : []
+  const failedTests = testResults.filter((result) => !result.passed)
 
   const handleSubmit = () => {
     if (!code.trim() || submission) return
@@ -184,6 +186,70 @@ export default function StudentActivity() {
                 </p>
               </div>
             </div>
+          )}
+
+          {submission && testResults.length > 0 && (
+            <Card className="overflow-hidden">
+              <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-indigo-50 to-sky-50 px-4 py-3">
+                <p className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                  <span className="grid h-6 w-6 place-items-center rounded-lg bg-slate-900">
+                    <Blink variant="face" size={18} animated={false} />
+                  </span>
+                  {activity.allowBlink ? 'BLINK error feedback' : 'Test feedback'}
+                </p>
+                <Badge tone={failedTests.length ? 'amber' : 'emerald'}>
+                  {testResults.length - failedTests.length}/{testResults.length} passed
+                </Badge>
+              </div>
+              <div className="space-y-3 p-4">
+                {failedTests.length === 0 ? (
+                  <p className="text-sm leading-relaxed text-slate-600">
+                    Every test passed. Your solution handles the checked inputs — try an edge case of your own before
+                    moving on.
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-sm leading-relaxed text-slate-600">
+                      {activity.allowBlink
+                        ? 'BLINK explains why the logic failed on each input:'
+                        : 'BLINK is turned off for this activity, so explanations are hidden. Review the failing tests below.'}
+                    </p>
+                    {failedTests.map((result) => (
+                      <div key={result.index} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-slate-700">
+                            Test {result.index + 1}
+                            {result.type === 'code' ? ` · ${result.label}` : ''}
+                          </p>
+                          <Badge tone="rose">Failed</Badge>
+                        </div>
+                        {result.type === 'code' ? (
+                          <p className="mt-1 text-[11px] text-slate-500">Checks the structure of your code.</p>
+                        ) : (
+                          <div className="mt-1 grid gap-1 text-[11px] text-slate-500 sm:grid-cols-2">
+                            <p>
+                              Input:{' '}
+                              <span className="whitespace-pre-wrap break-words font-mono text-slate-600">
+                                {result.input || '(none)'}
+                              </span>
+                            </p>
+                            <p>
+                              Expected:{' '}
+                              <span className="whitespace-pre-wrap break-words font-mono text-slate-600">
+                                {result.expectedOutput || '(empty)'}
+                              </span>
+                            </p>
+                          </div>
+                        )}
+                        {activity.allowBlink && (
+                          <p className="mt-2 text-sm leading-relaxed text-slate-700">{result.explanation}</p>
+                        )}
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
+            </Card>
           )}
 
           {submission?.status === 'graded' && (

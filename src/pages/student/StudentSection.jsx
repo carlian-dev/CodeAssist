@@ -152,6 +152,30 @@ export default function StudentSection() {
           </Card>
 
           <section>
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-slate-900">Section Materials</h2>
+              <p className="text-xs text-slate-500">Lessons and practice quizzes for {section.code}</p>
+            </div>
+            <Link
+              to={`/student/section/${section.id}/materials`}
+              className="group mt-4 flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-indigo-200 hover:shadow-md"
+            >
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-700">
+                <Icon name="book" className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-slate-800 transition group-hover:text-indigo-700">
+                  Learning materials
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Browse the lessons your instructor published for this section
+                </p>
+              </div>
+              <Icon name="chevronRight" className="h-4 w-4 shrink-0 text-slate-300" />
+            </Link>
+          </section>
+
+          <section>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold tracking-tight text-slate-900">Section Activities</h2>

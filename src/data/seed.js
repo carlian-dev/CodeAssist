@@ -15,6 +15,50 @@ export const SUBJECTS = [
   { id: 'cp5', code: 'IT115', name: 'Computer Programming 5', blurb: 'Algorithms and applied projects' },
 ]
 
+export function mergeSeedData(existing, seeded) {
+  const users = Array.isArray(existing.users) ? [...existing.users] : []
+  seeded.users.forEach((seededUser) => {
+    const alreadyExists = users.some(
+      (user) =>
+        user.id === seededUser.id ||
+        user.email?.toLowerCase() === seededUser.email.toLowerCase(),
+    )
+    if (!alreadyExists) users.push(seededUser)
+  })
+
+  const submissions = Array.isArray(existing.submissions) ? [...existing.submissions] : []
+  seeded.submissions.forEach((seededSubmission) => {
+    const alreadyExists = submissions.some(
+      (submission) =>
+        submission.id === seededSubmission.id ||
+        (submission.activityId === seededSubmission.activityId &&
+          submission.studentId === seededSubmission.studentId),
+    )
+    if (!alreadyExists) submissions.push(seededSubmission)
+  })
+
+  const publishedMaterials = Array.isArray(existing.publishedMaterials)
+    ? [...existing.publishedMaterials]
+    : []
+  seeded.publishedMaterials.forEach((seededMaterial) => {
+    const alreadyExists = publishedMaterials.some(
+      (material) =>
+        material.sectionId === seededMaterial.sectionId &&
+        material.language === seededMaterial.language,
+    )
+    if (!alreadyExists) publishedMaterials.push(seededMaterial)
+  })
+
+  return {
+    ...existing,
+    version: seeded.version,
+    users,
+    submissions,
+    publishedMaterials,
+    customLessons: Array.isArray(existing.customLessons) ? existing.customLessons : [],
+  }
+}
+
 export const SECTIONS = [
   { id: 't151', code: 'T151', name: 'Section T151', subjectId: 'cp1', room: 'Lab 1', schedule: 'MWF · 8:00–9:00 AM' },
   { id: 't152', code: 'T152', name: 'Section T152', subjectId: 'cp2', room: 'Lab 2', schedule: 'MWF · 9:00–10:00 AM' },
@@ -33,6 +77,15 @@ export const INSTRUCTOR = {
 
 const STUDENT_SEED = [
   { id: 'stu-1', name: 'Juan Dela Cruz', email: 'student@codeassist.edu', sectionId: 't151' },
+  { id: 'stu-2', name: 'Maria Santos', email: 'maria.santos@codeassist.edu', sectionId: 't151' },
+  { id: 'stu-3', name: 'Paolo Garcia', email: 'paolo.garcia@codeassist.edu', sectionId: 't152' },
+  { id: 'stu-4', name: 'Alyssa Reyes', email: 'alyssa.reyes@codeassist.edu', sectionId: 't152' },
+  { id: 'stu-5', name: 'Miguel Flores', email: 'miguel.flores@codeassist.edu', sectionId: 't153' },
+  { id: 'stu-6', name: 'Sofia Mendoza', email: 'sofia.mendoza@codeassist.edu', sectionId: 't153' },
+  { id: 'stu-7', name: 'Gabriel Cruz', email: 'gabriel.cruz@codeassist.edu', sectionId: 't154' },
+  { id: 'stu-8', name: 'Isabella Ramos', email: 'isabella.ramos@codeassist.edu', sectionId: 't154' },
+  { id: 'stu-9', name: 'Daniel Torres', email: 'daniel.torres@codeassist.edu', sectionId: 't155' },
+  { id: 'stu-10', name: 'Camila Lim', email: 'camila.lim@codeassist.edu', sectionId: 't155' },
 ]
 
 const ACTIVITY_SEED = [
@@ -186,11 +239,63 @@ const SUBMISSION_SEED = [
     submittedAt: due(-1), feedback: '',
     code: 'values = input().split()\nrev = []\nfor i in range(len(values) - 1, -1, -1):\n    rev.append(values[i])\nprint(" ".join(rev))\n',
   },
+  {
+    id: 's4', activityId: 'a2', studentId: 'stu-2', status: 'submitted', grade: null,
+    submittedAt: due(-1), feedback: '',
+    code: 'name = "Ada"\nage = 18\naverage = 92.5\n\nprint(name)\nprint(age)\nprint(average)\n',
+  },
+  {
+    id: 's5', activityId: 'a3', studentId: 'stu-1', status: 'submitted', grade: null,
+    submittedAt: due(-1), feedback: '',
+    code: 'grade = int(input())\nif grade >= 75:\n    print("Pass")\nelse:\n    print("Fail")\n',
+  },
+  {
+    id: 's6', activityId: 'b1', studentId: 'stu-3', status: 'submitted', grade: null,
+    submittedAt: due(-1), feedback: '',
+    code: 'n = int(input())\nfor row in range(1, n + 1):\n    for _ in range(row):\n        print("*", end="")\n    print()\n',
+  },
+  {
+    id: 's7', activityId: 'b2', studentId: 'stu-4', status: 'submitted', grade: null,
+    submittedAt: due(-1), feedback: '',
+    code: 'n = int(input())\ntotal = 0\nfor number in range(1, n + 1):\n    total += number\nprint(total)\n',
+  },
+  {
+    id: 's8', activityId: 'c1', studentId: 'stu-5', status: 'submitted', grade: null,
+    submittedAt: due(-1), feedback: '',
+    code: 'n = int(input())\nis_prime = n > 1\nfor divisor in range(2, n):\n    if n % divisor == 0:\n        is_prime = False\n        break\nprint("Prime" if is_prime else "Not Prime")\n',
+  },
+  {
+    id: 's9', activityId: 'c2', studentId: 'stu-6', status: 'submitted', grade: null,
+    submittedAt: due(-1), feedback: '',
+    code: 'def fib(n):\n    if n < 2:\n        return n\n    return fib(n - 1) + fib(n - 2)\n\nn = int(input())\nprint(fib(n))\n',
+  },
+  {
+    id: 's10', activityId: 'd1', studentId: 'stu-7', status: 'submitted', grade: null,
+    submittedAt: due(-1), feedback: '',
+    code: 'class Student:\n    def __init__(self, name, course, grade):\n        self.name = name\n        self.course = course\n        self.grade = grade\n\n    def describe(self):\n        return f"{self.name} is taking {self.course} with a grade of {self.grade}"\n\nstudent = Student("Alex", "Programming", 90)\nprint(student.describe())\n',
+  },
+  {
+    id: 's11', activityId: 'd2', studentId: 'stu-8', status: 'submitted', grade: null,
+    submittedAt: due(-1), feedback: '',
+    code: 'class BankAccount:\n    def __init__(self, balance=0):\n        self.balance = balance\n\n    def deposit(self, amount):\n        self.balance += amount\n\n    def withdraw(self, amount):\n        if amount > self.balance:\n            print("Insufficient funds")\n        else:\n            self.balance -= amount\n',
+  },
+  {
+    id: 's12', activityId: 'e1', studentId: 'stu-9', status: 'submitted', grade: null,
+    submittedAt: due(-1), feedback: '',
+    code: 'values = list(map(int, input().split()))\nfor end in range(len(values) - 1, 0, -1):\n    for index in range(end):\n        if values[index] > values[index + 1]:\n            values[index], values[index + 1] = values[index + 1], values[index]\nprint(*values)\n',
+  },
+  {
+    id: 's13', activityId: 'e2', studentId: 'stu-10', status: 'submitted', grade: null,
+    submittedAt: due(-1), feedback: '',
+    code: 'name = input()\nprint(f"Hello, {name}!")\n',
+  },
 ]
 
-const PUBLISHED_MATERIALS_SEED = [
-  { id: 'mat-1', sectionId: 't151', language: 'Python' },
-]
+const PUBLISHED_MATERIALS_SEED = SECTIONS.map((section, index) => ({
+  id: `mat-${index + 1}`,
+  sectionId: section.id,
+  language: 'Python',
+}))
 
 const LESSON_CUSTOMIZATION_SEED = [
   {
@@ -205,7 +310,7 @@ const LESSON_CUSTOMIZATION_SEED = [
 
 export function createSeed() {
   return {
-    version: 6,
+    version: 8,
     subjects: SUBJECTS,
     sections: SECTIONS,
     users: [
@@ -216,5 +321,6 @@ export function createSeed() {
     submissions: SUBMISSION_SEED,
     publishedMaterials: PUBLISHED_MATERIALS_SEED,
     lessonCustomizations: LESSON_CUSTOMIZATION_SEED,
+    customLessons: [],
   }
 }

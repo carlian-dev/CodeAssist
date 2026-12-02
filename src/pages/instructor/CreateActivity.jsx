@@ -4,7 +4,8 @@ import { useStore } from '../../store/store'
 import { sectionById, subjectById } from '../../lib/selectors'
 import { generateProblem, generateTestCases } from '../../lib/blink'
 import { CODE_CHECKS, CODE_CHECK_OPTIONS } from '../../lib/codeChecks'
-import { Badge, Blink, Button, Card, Field, Input, Select, Textarea, Toggle, cx } from '../../components/ui'
+import { TEXT_FILE_ACCEPT, readTextFile } from '../../lib/files'
+import { Badge, Blink, Button, Card, Field, FilePicker, Input, Select, Textarea, Toggle, cx } from '../../components/ui'
 import { Icon } from '../../components/icons'
 
 function defaultDueDate() {
@@ -37,6 +38,10 @@ export default function CreateActivity() {
   const [selectedSections, setSelectedSections] = useState([initialSectionId])
   const [testCases, setTestCases] = useState([])
   const [lesson, setLesson] = useState('')
+  const [sourceFile, setSourceFile] = useState(null)
+  const [sourceText, setSourceText] = useState('')
+  const [readingFile, setReadingFile] = useState(false)
+  const [fileError, setFileError] = useState('')
   const [difficulty, setDifficulty] = useState('medium')
   const [generating, setGenerating] = useState(false)
   const [generatingTests, setGeneratingTests] = useState(false)
@@ -93,12 +98,32 @@ export default function CreateActivity() {
     setGeneratingTests(false)
   }
 
+  const handleSourceFile = async (file) => {
+    setFileError('')
+    setSourceText('')
+    setSourceFile(file ? { name: file.name } : null)
+    if (!file) return
+    setReadingFile(true)
+    try {
+      setSourceText(await readTextFile(file))
+    } catch (err) {
+      setSourceFile(null)
+      setFileError(err.message)
+    } finally {
+      setReadingFile(false)
+    }
+  }
+
   const handleGenerate = async () => {
+    if (generating || readingFile) return
     setGenerating(true)
     setError('')
+    setFileError('')
     try {
       const draft = await generateProblem({
         lesson,
+        material: sourceText,
+        fileName: sourceFile?.name,
         subjectId: initialSection.subjectId,
         difficulty,
         language: form.language,
@@ -166,7 +191,7 @@ export default function CreateActivity() {
         <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">New activity</p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Create a coding problem</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Write it yourself or let BLINK draft it from your lesson, then publish it to sections.
+          Write it yourself or let BLINK draft it from your lesson notes or an attached file, then publish it to sections.
         </p>
       </header>
 
@@ -189,7 +214,7 @@ export default function CreateActivity() {
             </Field>
             <Field label="Language" htmlFor="language">
               <Select id="language" value={form.language} onChange={(e) => update('language', e.target.value)}>
-                {['Python', 'C++', 'Java', 'JavaScript'].map((lang) => (
+                {['Python', 'C++', 'Java', 'JavaScript', 'PHP', 'C'].map((lang) => (
                   <option key={lang} value={lang}>
                     {lang}
                   </option>
@@ -384,7 +409,7 @@ export default function CreateActivity() {
               </span>
               <div>
                 <p className="text-sm font-bold">Generate with BLINK</p>
-                <p className="text-[11px] text-indigo-100">Draft a problem from your lesson</p>
+                <p className="text-[11px] text-indigo-100">Draft a problem from your lesson or file</p>
               </div>
             </div>
             <div className="space-y-3 p-4">
@@ -397,6 +422,27 @@ export default function CreateActivity() {
                   placeholder="e.g. This week we covered for loops, counters, and accumulators..."
                 />
               </Field>
+              <Field
+                label="Lesson file"
+                hint="Optional. BLINK reads text-based files (TXT, MD, CSV, PY, JS) up to 1 MB."
+                htmlFor="activity-file"
+              >
+                <FilePicker
+                  id="activity-file"
+                  file={sourceFile}
+                  onChange={handleSourceFile}
+                  accept={TEXT_FILE_ACCEPT}
+                  disabled={generating || readingFile}
+                />
+              </Field>
+              {readingFile && (
+                <p className="text-[11px] text-slate-500">Reading {sourceFile?.name}...</p>
+              )}
+              {fileError && (
+                <p className="rounded-lg bg-rose-50 p-2.5 text-[11px] leading-relaxed text-rose-700">
+                  {fileError}
+                </p>
+              )}
               <Field label="Difficulty" htmlFor="difficulty">
                 <Select id="difficulty" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
                   <option value="easy">Easy</option>
@@ -404,7 +450,11 @@ export default function CreateActivity() {
                   <option value="hard">Hard</option>
                 </Select>
               </Field>
-              <Button className="w-full" onClick={handleGenerate} disabled={generating}>
+              <Button
+                className="w-full"
+                onClick={handleGenerate}
+                disabled={generating || readingFile}
+              >
                 {generating ? 'BLINK is drafting...' : 'Generate problem'}
                 {generating ? (
                   <Blink variant="face" size={16} mood="thinking" animated />
@@ -418,8 +468,8 @@ export default function CreateActivity() {
                 </p>
               )}
               <p className="text-[11px] leading-relaxed text-slate-400">
-                BLINK uses your lesson and the section's subject to create a starting point. You stay in control of what
-                gets published.
+                BLINK uses your notes, attached file, and the section's subject to create a starting point. You stay in
+                control of what gets published.
               </p>
             </div>
           </Card>
